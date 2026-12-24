@@ -40,7 +40,7 @@ DisplayNixie.d
 
 USER_OBJS :=
 
-LIBS := -lwiringPi
+LIBS := -lwiringPi -lpthread -ldl
 
 # All Target
 all: DisplayNixie

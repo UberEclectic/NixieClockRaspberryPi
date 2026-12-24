@@ -5,10 +5,14 @@ After=network.target
 
 [Service]
 ExecStart=/nixie/NixieClockRaspberryPi-shaner/DisplayNixie/bin/DisplayNixie
+# To enable MQTT / Home Assistant remote control, add args, e.g.:
+# ExecStart=/nixie/NixieClockRaspberryPi-shaner/DisplayNixie/bin/DisplayNixie mqtthost=192.168.1.10
 WorkingDirectory=/tmp
 StandardOutput=inherit
 StandardError=inherit
 Restart=always
+# Safety net: normal shutdown takes well under a second.
+TimeoutStopSec=5
 User=pi
 
 [Install]
