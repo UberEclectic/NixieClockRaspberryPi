@@ -56,6 +56,78 @@ NOTE: Any combination/order of above arguments is allowed.
 - UP Button: Speed up fireworks color-rotation
 - DOWN Button: Slow down fireworks color-rotation
 
+### Remote control via MQTT / Home Assistant
+
+DisplayNixie can optionally connect to an MQTT broker (e.g. the Mosquitto
+add-on in Home Assistant) and be driven remotely — start a countdown timer,
+push arbitrary digits to the tubes, or toggle fireworks — without touching
+the physical buttons.
+
+This is fully opt-in: DisplayNixie is **not** linked against libmosquitto at
+build time, so building and running it requires no new dependencies if you
+never use this feature — the binary is identical to before unless you pass
+`mqtthost=`. Only then does it load `libmosquitto.so` at runtime (via
+`dlopen`). If you use `mqtthost=` but `libmosquitto1` isn't installed
+(`sudo apt install libmosquitto1`), DisplayNixie prints a message and keeps
+running as a normal standalone clock instead of failing to start.
+
+Enable remote control by passing `mqtthost=`:
+
+- `DisplayNixie mqtthost=192.168.1.10` -- connect to broker at that address, port 1883.
+- `DisplayNixie mqtthost=192.168.1.10 mqttport=8883` -- non-default port.
+- `DisplayNixie mqtthost=192.168.1.10 mqttuser=me mqttpass=secret` -- authenticated broker.
+- `DisplayNixie mqtthost=192.168.1.10 mqtttopic=nixie/livingroom/cmd` -- custom command topic (default `nixie/cmd`).
+- `DisplayNixie mqtthost=192.168.1.10 mqttclientid=nixie-livingroom` -- custom MQTT client id (default `nixie-clock`; must be unique per broker if you run more than one clock).
+
+All arguments can be combined with `nosysclock`, `24hour`, `fireworks`, etc. as usual.
+
+#### Commands (publish as a plain-text payload to the command topic)
+
+| Payload                  | Effect                                                        |
+|---------------------------|----------------------------------------------------------------|
+| `clock`                   | Return to showing the normal time.                             |
+| `countdown 300`            | Count down from 300 seconds, then flash zeroes + run fireworks for 15s, then auto-revert to the clock. |
+| `digits 133742`            | Pin an arbitrary 6-digit string to the tubes until the next command. |
+| `fireworks on` / `fireworks off` | Toggle the RGB LED fireworks animation (same effect as the MODE button). |
+| `status`                  | Re-publish current state (see below) without changing anything. |
+
+Example, using the `mosquitto_pub` CLI on any machine that can reach the broker:
+
+```
+mosquitto_pub -h 192.168.1.10 -t nixie/cmd -m "countdown 300"
+```
+
+#### State published back (retained, so Home Assistant sees the last value immediately on restart)
+
+- `nixie/cmd/state/mode` -- `clock` | `countdown` | `digits`
+- `nixie/cmd/state/fireworks` -- `on` | `off`
+- `nixie/cmd/state/countdown_remaining` -- seconds left, updated ~once/second while counting down
+- `nixie/cmd/availability` -- `online` | `offline` (standard MQTT last-will/availability topic)
+
+(Replace `nixie/cmd` with whatever `mqtttopic=` you configured.)
+
+#### Example Home Assistant configuration
+
+```yaml
+mqtt:
+  sensor:
+    - name: "Nixie Clock Mode"
+      state_topic: "nixie/cmd/state/mode"
+      availability_topic: "nixie/cmd/availability"
+    - name: "Nixie Countdown Remaining"
+      state_topic: "nixie/cmd/state/countdown_remaining"
+      unit_of_measurement: "s"
+      availability_topic: "nixie/cmd/availability"
+
+script:
+  nixie_start_5_min_timer:
+    sequence:
+      - service: mqtt.publish
+        data:
+          topic: "nixie/cmd"
+          payload: "countdown 300"
+```
+
 ### Autorun the program at startup:
 
 1. Edit the provided nixie.service template to reflect the full path down to your binary:
